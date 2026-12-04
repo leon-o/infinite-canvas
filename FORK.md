@@ -11,7 +11,8 @@
 | 本地分支 | `local`（日常开发）、`main`（跟随上游，不提交本地改动） |
 | 基线提交 | `a848b46`（`v1.0.0` 之后 2 个 sponsor 提交，无功能差异） |
 | 上游标签 | `v1.0.0` |
-| 我们的 fork | `https://github.com/leon-o/infinite-canvas`（remote `origin`，HTTPS + gh 凭据） |
+| 我们的 fork | `https://github.com/leon-o/infinite-canvas`（remote `origin`，SSH over 443） |
+| SSH | `id_ed25519` 已是 GitHub 登记的那把；`~/.ssh/config` 里 `github.com` 指向 `ssh.github.com:443`（本机 fake-ip 环境下 22 端口不通） |
 | 工具链 | Node 22.19.0 / pnpm 12.6.0（由 `packageManager` 字段锁定） |
 
 ## 常用命令
