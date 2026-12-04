@@ -11,7 +11,7 @@
 | 本地分支 | `local`（日常开发）、`main`（跟随上游，不提交本地改动） |
 | 基线提交 | `a848b46`（`v1.0.0` 之后 2 个 sponsor 提交，无功能差异） |
 | 上游标签 | `v1.0.0` |
-| 本地裸仓 | `E:\AI\canvas-fork.git`（remote `origin`） |
+| 我们的 fork | `https://github.com/leon-o/infinite-canvas`（remote `origin`，HTTPS + gh 凭据） |
 | 工具链 | Node 22.19.0 / pnpm 12.6.0（由 `packageManager` 字段锁定） |
 
 ## 常用命令
@@ -44,6 +44,7 @@ pnpm test                        # 单元测试
 git fetch upstream main
 git checkout main && git merge --ff-only upstream/main && git push origin main
 git checkout local && git merge main
+git push origin main
 ```
 
 上游 README 明确写了「不保证历史数据兼容」，所以升级只做手动 merge，不跟 `main` 自动合。
