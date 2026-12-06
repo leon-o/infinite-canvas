@@ -69,7 +69,11 @@ export type ImageModelRequest = {
     call: ModelCall;
     prompt: string;
     images: ModelMediaInput[];
-    options: { size?: string; ratio?: string; resolution?: string; quality?: string; count: number; background?: string };
+    options: {
+        size?: string; ratio?: string; resolution?: string; quality?: string; count: number; background?: string;
+        /** 脚本声明的生成参数值，键名由声明决定。 */
+        params?: Record<string, unknown>;
+    };
 };
 
 export type TextModelRequest = { call: ModelCall; messages: AiTextMessage[] };

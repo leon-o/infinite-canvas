@@ -80,6 +80,8 @@ export const nodeMetadataSchema = z.object({
     bytes: z.number().optional(),
     durationMs: z.number().optional(),
     tasks: z.array(z.object({ taskId: z.string(), projectId: z.string(), nodeId: z.string(), slotId: z.string().optional(), sourceId: z.string() })).optional(),
+    /** 脚本声明的生成参数值；全局同名参数作为默认值。 */
+    params: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
     webVideoSubmissionId: z.string().min(1).optional(),
     webVideoTask: webVideoTaskSchema.optional(),
     groupId: z.string().optional(),

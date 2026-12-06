@@ -25,6 +25,7 @@ import { hostActions } from "@workbench/lib/canvas/host-actions";
 import { getPluginErrorMessage } from "@infinite-canvas/shared/plugins";
 import { buildNodeMentionReferences } from "@workbench/lib/canvas/canvas-resource-references";
 import { applyNodeConfigPatch } from "@workbench/lib/canvas/canvas-node-factory";
+import { paramsForModel } from "@workbench/lib/model-params";
 import { isNodeGenerationStopped } from "@workbench/lib/canvas/confirm-node-stop";
 import { CanvasNodeReferenceBar } from "./canvas-node-reference-bar";
 
@@ -126,6 +127,9 @@ export function CanvasNodePromptPanel({ ctx, mode, onImageSettingsOpenChange }: 
                                 fixedRatio={fixedRatio}
                                 placement="topLeft"
                                 buttonClassName="!h-10 !max-w-[170px] !justify-start !rounded-full !px-3"
+                                params={mode === "image" ? paramsForModel(config, config.model) : undefined}
+                                paramValues={node.metadata?.params}
+                                onParamsChange={(next) => onConfigChange(node.id, { params: next })}
                                 onConfigChange={(key, value) => onConfigChange(node.id, key === "count" ? { count: Number(value) || 1 } : { [key]: value })}
                                 onMissingConfig={() => openConfigDialog(true)}
                                 onOpenChange={onImageSettingsOpenChange}

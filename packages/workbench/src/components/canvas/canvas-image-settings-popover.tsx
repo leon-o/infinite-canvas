@@ -7,10 +7,14 @@ import { ImageSettingsPanel, imageQualityLabel, imageSizeLabel } from "@workbenc
 import { canvasThemes } from "@workbench/lib/canvas-theme";
 import { useThemeStore } from "@workbench/stores/use-theme-store";
 import type { AiConfig } from "@workbench/stores/use-config-store";
+import type { CallScriptParam } from "@infinite-canvas/shared/models";
 
 type CanvasImageSettingsPopoverProps = {
     config: AiConfig;
     onConfigChange: (key: keyof AiConfig, value: string) => void;
+    params?: CallScriptParam[];
+    paramValues?: Record<string, string | number | boolean>;
+    onParamsChange?: (next: Record<string, string | number | boolean>) => void;
     onMissingConfig?: () => void;
     onOpenChange?: (open: boolean) => void;
     buttonClassName?: string;
@@ -20,7 +24,7 @@ type CanvasImageSettingsPopoverProps = {
     autoAdjustOverflow?: boolean;
 };
 
-export function CanvasImageSettingsPopover({ config, onConfigChange, onOpenChange, buttonClassName, fixedRatio, placement = "topLeft" }: CanvasImageSettingsPopoverProps) {
+export function CanvasImageSettingsPopover({ config, onConfigChange, onOpenChange, buttonClassName, fixedRatio, placement = "topLeft", params, paramValues, onParamsChange }: CanvasImageSettingsPopoverProps) {
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const buttonRef = useRef<HTMLSpanElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
@@ -57,7 +61,7 @@ export function CanvasImageSettingsPopover({ config, onConfigChange, onOpenChang
         };
     }, [onOpenChange, open]);
 
-    const panel = open && buttonRect ? <ImageSettingsPortal buttonRect={buttonRect} panelRef={panelRef} placement={placement} theme={theme} config={config} fixedRatio={fixedRatio} onConfigChange={onConfigChange} /> : null;
+    const panel = open && buttonRect ? <ImageSettingsPortal buttonRect={buttonRect} panelRef={panelRef} placement={placement} theme={theme} config={config} fixedRatio={fixedRatio} onConfigChange={onConfigChange} params={params} paramValues={paramValues} onParamsChange={onParamsChange} /> : null;
 
     return (
         <>
@@ -82,6 +86,9 @@ function ImageSettingsPortal({
     config,
     fixedRatio,
     onConfigChange,
+    params,
+    paramValues,
+    onParamsChange,
 }: {
     buttonRect: DOMRect;
     panelRef: RefObject<HTMLDivElement | null>;
@@ -90,6 +97,9 @@ function ImageSettingsPortal({
     config: AiConfig;
     fixedRatio?: string;
     onConfigChange: (key: keyof AiConfig, value: string) => void;
+    params?: CallScriptParam[];
+    paramValues?: Record<string, string | number | boolean>;
+    onParamsChange?: (next: Record<string, string | number | boolean>) => void;
 }) {
     const width = Math.min(520, window.innerWidth - 24);
     const gap = 8;
@@ -122,7 +132,7 @@ function ImageSettingsPortal({
             onMouseDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
         >
-            <ImageSettingsPanel config={config} fixedRatio={fixedRatio} onConfigChange={(key, value) => onConfigChange(key, value)} theme={theme} className="space-y-4" />
+            <ImageSettingsPanel config={config} fixedRatio={fixedRatio} params={params} paramValues={paramValues} onParamsChange={onParamsChange} onConfigChange={(key, value) => onConfigChange(key, value)} theme={theme} className="space-y-4" />
         </div>,
         document.body,
     );

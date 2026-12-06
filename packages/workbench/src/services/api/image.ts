@@ -2,6 +2,7 @@ import { nanoid } from "nanoid";
 
 import { channelWrites, type AiConfig } from "@workbench/stores/use-config-store";
 import { callScriptsReady } from "@workbench/stores/use-call-script-store";
+import { paramsForModel, pickParamValues } from "@workbench/lib/model-params";
 import { resolveModelCall } from "@workbench/lib/model-config";
 import { models } from "./models/runtime";
 import type { ModelRequestOptions } from "./models/types";
@@ -66,10 +67,13 @@ export async function requestEdit(config: AiConfig, prompt: string, references: 
 
 export async function requestGeneration(config: AiConfig, prompt: string, options?: ModelRequestOptions, references: ReferenceImage[] = []) {
     await Promise.all([callScriptsReady, channelWrites.flush()]);
-    const requestConfig = await resolveModelCall(config, config.model || config.imageModel, options?.signal);
+    const model = config.model || config.imageModel;
+    const requestConfig = await resolveModelCall(config, model, options?.signal);
     const dimensions = parseImageDimensions(config.size);
     const ratio = dimensions ? `${dimensions.width}:${dimensions.height}` : config.size === "auto" ? undefined : config.size;
     const resolution = dimensions ? Object.keys(imageSizePresets).find((scale) => Object.values(imageSizePresets[scale]).includes(config.size))?.toUpperCase() : undefined;
+    const declared = paramsForModel(config, model);
+    const paramValues = pickParamValues(declared, config.params);
     const result = await models.generateImages({
         call: requestConfig,
         prompt: config.systemPrompt ? `${config.systemPrompt}\n\n${prompt}` : prompt,
@@ -81,6 +85,7 @@ export async function requestGeneration(config: AiConfig, prompt: string, option
             quality: config.quality,
             count: Math.max(1, Math.min(15, Math.floor(Math.abs(Number(config.count)) || 1))),
             background: config.background,
+            ...(Object.keys(paramValues).length ? { params: paramValues } : {}),
         },
     }, options);
     return result.map((dataUrl) => ({ id: nanoid(), dataUrl }));

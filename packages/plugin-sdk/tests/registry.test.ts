@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { z } from "zod";
 import { memo } from "react";
 import { ExtensionRegistry, PluginScope, contribute, defineCapability, defineExtensionPoint, type ScopeBinding } from "../src/runtime/index";
-import { nodes, menus, pages, themes, layouts, agentTools, syncTransports, modelConfigEditors, channelTypes } from "../src/builtin";
+import { nodes, menus, pages, themes, layouts, agentTools, syncTransports, callScripts, modelConfigEditors, channelTypes } from "../src/builtin";
 
 const binding = (): ScopeBinding => ({ kind: "view", workspaceId: "workspace", projectId: "project", viewId: "view", signal: new AbortController().signal });
 const point = defineExtensionPoint({ id: "provider:tools", schema: z.object({ title: z.string() }) });
@@ -103,6 +103,14 @@ test("能力句柄校验输入输出，调用方关闭后拒绝", async () => {
     await caller.close();
     assert.throws(() => handle.double({ value: 1 }));
     await host.scope.close();
+});
+
+test("调用脚本可声明生成参数，非法参数类型被拒", () => {
+    const base = { name: "脚本", description: "说明", capability: "image", source: "async function main() {}" };
+    assert.equal(callScripts.schema.safeParse({ ...base, params: [{ key: "seed", label: "种子", type: "number", min: 0 }] }).success, true);
+    assert.equal(callScripts.schema.safeParse({ ...base, params: [{ key: "note", label: "说明", type: "text", placeholder: "留空" }] }).success, true);
+    assert.equal(callScripts.schema.safeParse({ ...base, params: [{ key: "mode", label: "模式", type: "select", options: [{ value: "a", label: "A" }] }] }).success, true);
+    assert.equal(callScripts.schema.safeParse({ ...base, params: [{ key: "bad", label: "坏", type: "wat" }] }).success, false);
 });
 
 test("渠道类型要求连接界面与模型来源", () => {

@@ -97,6 +97,13 @@ export const pluginAppearanceSchema: z.ZodType<PluginAppearance> = z.object({
 export const callScripts = point<Omit<CallScript, "id">>("call-scripts", "workspace", z.object({
     name: title.min(1), description: title, logo: z.string().optional(), invertInDark: z.boolean().optional(),
     capability: z.enum(modelCapabilities), source: z.string().min(1),
+    params: z.array(z.object({
+        key: z.string().min(1), label: title.min(1),
+        type: z.enum(["text", "number", "boolean", "select"]),
+        options: z.array(z.object({ value: z.string(), label: z.string() })).optional(),
+        default: z.union([z.string(), z.number(), z.boolean()]).optional(),
+        min: z.number().optional(), max: z.number().optional(), placeholder: z.string().optional(),
+    }).strict()).optional(),
 }).strict());
 export const themes = point<PluginAppearance>("themes", "application", pluginAppearanceSchema);
 

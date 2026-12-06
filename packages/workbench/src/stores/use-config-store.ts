@@ -44,6 +44,8 @@ export type AiConfig = {
     background: string;
     count: string;
     canvasImageCount: string;
+    /** 节点上的脚本参数值优先于全局值。 */
+    params: Record<string, unknown>;
     proxyEnabled: boolean;
     proxyUrl: string;
     autoFocusOnSelect: boolean;
@@ -84,6 +86,7 @@ export const defaultConfig: AiConfig = {
     background: "",
     count: "1",
     canvasImageCount: "3",
+    params: {},
     proxyEnabled: false,
     proxyUrl: DEFAULT_LOCAL_PROXY_URL,
     autoFocusOnSelect: false,

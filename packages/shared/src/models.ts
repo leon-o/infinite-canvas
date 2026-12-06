@@ -12,6 +12,20 @@ export type ModelOption = {
     label: string;
 };
 
+/**
+ * 调用脚本声明的生成参数；模型配置里也可以声明一份，渲染时优先用配置里的。
+ */
+export type CallScriptParam = {
+    key: string;
+    label: string;
+    type: "text" | "number" | "boolean" | "select";
+    options?: { value: string; label: string }[];
+    default?: string | number | boolean;
+    min?: number;
+    max?: number;
+    placeholder?: string;
+};
+
 export type CallScript = {
     /**
      * 脚本库中的唯一标识，模型通过它选择调用方式。
@@ -41,4 +55,8 @@ export type CallScript = {
      * 当前用途的完整可编辑源码。
      */
     source: string;
+    /**
+     * 与具体模型无关的固定生成参数；依赖模型配置的参数由模型配置声明。
+     */
+    params?: CallScriptParam[];
 };

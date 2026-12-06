@@ -7,6 +7,7 @@ import { normalizeGenerationOptions, visibleOptions } from "@workbench/lib/gener
 import { computeMediaSize, inferMediaRatio, inferMediaScale, mediaRatioOptions, mediaScaleOptions, parseAspectRatio, readMediaDimensions } from "@workbench/lib/media-size";
 import { ArrowLeftRight } from "lucide-react";
 import type { AiConfig } from "@workbench/stores/use-config-store";
+import type { CallScriptParam } from "@infinite-canvas/shared/models";
 
 export const imageQualityOptions = [
     { value: "auto", label: "自动" },
@@ -29,9 +30,13 @@ type ImageSettingsPanelProps = {
     className?: string;
     /** 固定宽高比时只保留质量、分辨率与透明背景。 */
     fixedRatio?: string;
+    /** 当前模型脚本声明的生成参数。 */
+    params?: CallScriptParam[];
+    paramValues?: Record<string, string | number | boolean>;
+    onParamsChange?: (next: Record<string, string | number | boolean>) => void;
 };
 
-export function ImageSettingsPanel({ config, onConfigChange, theme, showTitle = true, fixedRatio, className = "w-[320px] space-y-4 rounded-2xl px-1 py-0.5" }: ImageSettingsPanelProps) {
+export function ImageSettingsPanel({ config, onConfigChange, theme, showTitle = true, fixedRatio, className = "w-[320px] space-y-4 rounded-2xl px-1 py-0.5", params, paramValues, onParamsChange }: ImageSettingsPanelProps) {
     const [snapDimensionToStep, setSnapDimensionToStep] = useState(true);
     const quality = config.quality || "auto";
     const count = Math.max(1, Math.floor(Math.abs(Number(config.count)) || 1));
@@ -145,8 +150,53 @@ export function ImageSettingsPanel({ config, onConfigChange, theme, showTitle = 
                         ))}
                     </div>
                 </div>}
+            {params?.length && onParamsChange ? <div className="space-y-2.5">
+                <SettingTitle color={theme.node.muted}>模型参数</SettingTitle>
+                {params.map((param) => (
+                    <ParamControl
+                        key={param.key}
+                        param={param}
+                        value={paramValues?.[param.key] ?? param.default}
+                        theme={theme}
+                        onChange={(value) => onParamsChange({ ...paramValues, [param.key]: value })}
+                    />
+                ))}
+            </div> : null}
         </div>
     );
+}
+
+function ParamControl({ param, value, theme, onChange }: { param: CallScriptParam; value: string | number | boolean | undefined; theme: CanvasTheme; onChange: (value: string | number | boolean) => void }) {
+    const border = { borderColor: theme.node.stroke, color: theme.node.text };
+    if (param.type === "boolean") {
+        return <div className="flex items-center gap-3">
+            <span className="min-w-0 flex-1 text-xs" style={{ color: theme.node.muted }}>{param.label}</span>
+            <Switch size="sm" aria-label={param.label} checked={value === true || value === "true"} onCheckedChange={(checked) => onChange(checked)} />
+        </div>;
+    }
+    if (param.type === "select") {
+        return <label className="flex items-center gap-3">
+            <span className="w-20 shrink-0 text-xs" style={{ color: theme.node.muted }}>{param.label}</span>
+            <select className="min-w-0 flex-1 rounded-lg border bg-transparent px-2 py-1 text-xs outline-none" style={border} value={String(value ?? "")} onChange={(event) => onChange(event.target.value)}>
+                {(param.options ?? []).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+        </label>;
+    }
+    const numeric = param.type === "number";
+    return <label className="flex items-center gap-3">
+        <span className="w-20 shrink-0 text-xs" style={{ color: theme.node.muted }}>{param.label}</span>
+        <input
+            type={numeric ? "number" : "text"}
+            className="min-w-0 flex-1 rounded-lg border bg-transparent px-2 py-1 text-xs outline-none"
+            style={border}
+            min={param.min}
+            max={param.max}
+            placeholder={param.placeholder}
+            value={value === undefined ? "" : String(value)}
+            onChange={(event) => onChange(numeric ? (event.target.value === "" ? "" : Number(event.target.value)) : event.target.value)}
+            onMouseDown={(event) => event.stopPropagation()}
+        />
+    </label>;
 }
 
 function ParameterSwitch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
