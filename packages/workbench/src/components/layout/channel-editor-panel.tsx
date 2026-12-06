@@ -1,22 +1,26 @@
 import { usePluginStore } from "@workbench/stores/use-plugin-store";
-import type { ChannelModel, ModelChannel, ModelGroup, ModelListFormat } from "@infinite-canvas/shared/channels";
+import { defaultChannelKind, type ChannelModel, type ModelChannel, type ModelGroup, type ModelListFormat } from "@infinite-canvas/shared/channels";
 import { ModelExecutionError, modelErrorMessages } from "@infinite-canvas/shared/model-http";
 import { StorageError } from "@infinite-canvas/shared/storage-data";
 import { modelCapabilityLabels } from "@workbench/constant/labels";
 import { Button as SettingsButton } from "@infinite-canvas/plugin-sdk/ui/button";
 import { Input as SettingsInput } from "@infinite-canvas/plugin-sdk/ui/input";
-import { ChevronRight, CircleAlert, CircleX, CodeXml, LoaderCircle, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import { ChevronRight, CircleAlert, CircleX, CodeXml, LoaderCircle, Plus, RefreshCw, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@infinite-canvas/plugin-sdk/ui/select";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { ModelIcon } from "@workbench/components/model-icon";
+import { PluginBoundary } from "@workbench/components/plugins/plugin-contributions";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import { defaultCallScriptId, detectChannelModel } from "@workbench/lib/model-utils";
 import { channels } from "@workbench/services/channels/runtime";
 import { channelWrites, createModelGroup, useConfigStore } from "@workbench/stores/use-config-store";
 import { listCallScripts, useCallScriptStore } from "@workbench/stores/use-call-script-store";
 import { modelCapabilities } from "@infinite-canvas/shared/models";
+import { modelConfigEditors, channelTypes, type ChannelTypeModel } from "@infinite-canvas/plugin-sdk/builtin";
+import { pluginRegistry, applicationBinding, workspaceBinding } from "@workbench/lib/plugins/registry";
+import { getPluginContributions } from "@workbench/lib/plugins/runtime";
 import { ModelCallSelectModal } from "./model-call-select-modal";
 import { ModelSelectModal, type FetchedModelList } from "./model-select-modal";
 import { ChannelRemoveConfirmation } from "./channel-remove-confirmation";
@@ -39,7 +43,62 @@ export function ChannelEditorPanel({ channel, groupId, onChange, newChannel, spo
     const [fetched, setFetched] = useState<FetchedModelList | null>(null);
     const request = useRef<AbortController | null>(null);
     const [callTarget, setCallTarget] = useState<{ model: ChannelModel; trigger: HTMLButtonElement } | null>(null);
-    const group = channel.groups.find((item) => item.id === groupId);
+    const [configModel, setConfigModel] = useState<string | null>(null);
+    const registeredChannelTypes = getPluginContributions(channelTypes, applicationBinding);
+    const { entry: channelTypeEntry, item: channelType, ctx: channelContext } = registeredChannelTypes.find(({ item }) => item.id === channel.kind) ?? {};
+    const editors = registeredChannelTypes.length ? pluginRegistry.query(modelConfigEditors, workspaceBinding) : [];
+    const group = channelType ? channel.groups[0] : channel.groups.find((item) => item.id === groupId);
+    const [pluginModels, setPluginModels] = useState<ChannelTypeModel[]>([]);
+    const [pluginError, setPluginError] = useState("");
+    const [pluginLoading, setPluginLoading] = useState(false);
+    const [pluginTick, setPluginTick] = useState(0);
+
+    const loadPluginModels = useEffectEvent(async (signal: AbortSignal) => {
+        if (!channelType || !channelTypeEntry || !channelContext) return;
+        try {
+            const list = await pluginRegistry.track(channelTypeEntry, () => channelType.listModels(channel, { signal, storage: channelContext.storage }));
+            if (signal.aborted) return;
+            const seen = new Set<string>();
+            setPluginModels(list.filter(({ name }) => {
+                if (seen.has(name)) return false;
+                seen.add(name);
+                return true;
+            }));
+        } catch (error) {
+            if (!signal.aborted) setPluginError(error instanceof Error ? error.message : String(error));
+        } finally {
+            if (!signal.aborted) setPluginLoading(false);
+        }
+    });
+    useEffect(() => {
+        if (!channelTypeEntry) return;
+        const controller = new AbortController();
+        setPluginLoading(true);
+        setPluginError("");
+        setPluginModels([]);
+        void loadPluginModels(AbortSignal.any([controller.signal, channelTypeEntry.signal]));
+        return () => controller.abort();
+    }, [channelTypeEntry, channel.baseUrl, pluginTick]);
+
+    const togglePluginModel = (item: ChannelTypeModel, enabled: boolean) => {
+        const current = useConfigStore.getState().config.channels.find((entry) => entry.id === channel.id);
+        if (!current) return;
+        if (!enabled) {
+            removeModels(new Set([item.name]));
+            return;
+        }
+        const capability = item.capability ?? scripts.find((script) => script.id === item.scriptId)?.capability ?? "image";
+        const model = { name: item.name, capability, scriptId: item.scriptId, config: item.config };
+        const target = current.groups[0];
+        if (target?.models.some((entry) => entry.name === item.name)) return;
+        onChange({
+            ...current,
+            groups: target
+                ? current.groups.map((entry) => (entry.id === target.id ? { ...entry, models: [...entry.models, model] } : entry))
+                : [createModelGroup({ name: "默认分组", models: [model] }, current.kind)],
+        });
+    };
+    const pluginModelRows: ChannelTypeModel[] = [...pluginModels, ...(channelType ? group?.models.filter((model) => !pluginModels.some((item) => item.name === model.name)) ?? [] : [])];
     const keyInputId = useId();
     const [keyDraft, setKeyDraft] = useState<string>();
     const visibleModels = group?.models.filter((model) => model.name.toLowerCase().includes(search.toLowerCase()));
@@ -65,7 +124,7 @@ export function ChannelEditorPanel({ channel, groupId, onChange, newChannel, spo
             setFetched(null);
             setLoading(false);
         }
-        onChange({ ...channel, groups: group ? channel.groups.map((item) => item.id === groupId ? { ...item, ...value } : item) : [createModelGroup({ name: "默认分组", ...value })] });
+        onChange({ ...channel, groups: group ? channel.groups.map((item) => item.id === group.id ? { ...item, ...value } : item) : [createModelGroup({ name: "默认分组", ...value })] });
     };
     const updateModel = (model: ChannelModel) => patchGroup({ models: group!.models.map((current) => current.name === model.name ? model : current) });
     const selectModels = (names: string[], checked: boolean) => {
@@ -143,7 +202,45 @@ export function ChannelEditorPanel({ channel, groupId, onChange, newChannel, spo
     return (
         <div className="flex h-full min-h-0 flex-col">
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
-                {newChannel ? (
+                {channelType && channelTypeEntry ? (
+                    <div className="flex min-h-0 flex-1 flex-col gap-4">
+                        <PluginBoundary resetKey={channelTypeEntry} pluginId={channelTypeEntry.pluginId} contributionId={channelTypeEntry.id} callbackName="Content">
+                            <channelType.Content channel={channel} onChange={onChange} ctx={channelContext} />
+                        </PluginBoundary>
+                        <div className="flex items-center justify-between">
+                            <span className="text-sm font-semibold">模型</span>
+                            <SettingsButton type="button" size="xs" variant="ghost" aria-busy={pluginLoading} onClick={() => setPluginTick((value) => value + 1)}>
+                                {pluginLoading ? <LoaderCircle aria-hidden className="size-4 animate-spin" /> : <RefreshCw aria-hidden className="size-4" />}刷新
+                            </SettingsButton>
+                        </div>
+                        {pluginError ? <p role="status" className="text-xs text-destructive">{pluginError}</p> : null}
+                        {!pluginError && !pluginLoading && !pluginModelRows.length ? <p className="py-3 text-xs text-(--channel-secondary)">这个渠道类型没有返回可用模型。</p> : null}
+                        <div className="grid gap-2">
+                            {pluginModelRows.map((item) => {
+                                const model = group?.models.find((entry) => entry.name === item.name);
+                                const script = model && scripts.find((entry) => entry.id === model.scriptId);
+                                const editor = model && editors.find((entry) => entry.value.scriptId === model.scriptId);
+                                return <div key={item.name} className="grid gap-2">
+                                    <article className="flex items-center gap-3 rounded-lg border border-(--channel-line) px-3 py-2">
+                                        <input type="checkbox" className="workbench-checkbox size-4 shrink-0" aria-label={`启用模型 ${item.name}`} checked={Boolean(model)} onChange={(event) => togglePluginModel(item, event.target.checked)} />
+                                        <span className="min-w-0 flex-1 truncate text-sm" title={item.name}>{item.label ?? item.name}</span>
+                                        {model ? <SettingsButton type="button" size="xs" variant="ghost" aria-haspopup="dialog" aria-label={`${model.name} 选择调用方式`} onClick={(event) => setCallTarget({ model, trigger: event.currentTarget })}>
+                                            <CodeXml aria-hidden className="size-4" />{script?.name ?? "选择调用方式"}
+                                        </SettingsButton> : null}
+                                        {model && editor ? <SettingsButton type="button" size="xs" variant="ghost" aria-label={`配置模型 ${model.name}`} aria-expanded={configModel === model.name} onClick={() => setConfigModel(configModel === model.name ? null : model.name)}><SlidersHorizontal aria-hidden className="size-3.5" />配置</SettingsButton> : null}
+                                    </article>
+                                    {model && editor && configModel === model.name ? <div className="rounded-lg border border-(--channel-line) px-3 py-2.5">
+                                        <PluginBoundary resetKey={editor} pluginId={editor.pluginId} contributionId={editor.id} callbackName="Content">
+                                            <editor.value.Content model={{ name: model.name, capability: model.capability }} value={model.config} onChange={(next: unknown) => updateModel({ ...model, config: next })} />
+                                        </PluginBoundary>
+                                    </div> : null}
+                                </div>;
+                            })}
+                        </div>
+                    </div>
+                ) : channel.kind !== defaultChannelKind ? (
+                    <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><CircleAlert aria-hidden className="size-4" />该渠道类型不可用，请启用提供此类型的插件。</p>
+                ) : newChannel ? (
                     <div className="channel-models settings-network generation-workspace-controls flex min-h-0 flex-1 flex-col gap-4 max-lg:flex-none">
                         <div className="flex flex-wrap items-end gap-3">
                             {keyField}
@@ -191,6 +288,12 @@ export function ChannelEditorPanel({ channel, groupId, onChange, newChannel, spo
                             {group.models.length ? <div className="thin-scrollbar grid min-h-0 min-w-0 flex-1 content-start gap-2 overflow-auto overscroll-contain">
                                 {visibleModels?.length ? visibleModels.map((model) => {
                                     const script = scripts.find((item) => item.id === (model.scriptId ?? defaultCallScriptId(model.name, model.capability)) && item.capability === model.capability);
+                                    const editor = editors.find((entry) => entry.value.scriptId === (model.scriptId ?? defaultCallScriptId(model.name, model.capability)));
+                                    const removeControl = (
+                                        <ChannelRemoveConfirmation question={`移除模型「${model.name}」？`} action="移除" fallbackFocus={searchInput} onConfirm={() => removeModels(new Set([model.name]))}>
+                                            <SettingsButton type="button" variant="ghost" size="xs" className={styles.channelDelete} aria-label={`移除模型 ${model.name}`}><Trash2 aria-hidden className="size-3.5" />移除</SettingsButton>
+                                        </ChannelRemoveConfirmation>
+                                    );
                                     return (
                                         <article key={model.name} className="grid min-w-[32rem] grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-lg border border-(--channel-line) px-3 py-2.5">
                                             <span className="flex min-w-0 items-center gap-2.5">
@@ -204,9 +307,15 @@ export function ChannelEditorPanel({ channel, groupId, onChange, newChannel, spo
                                                 <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
                                             </SettingsButton>
                                             <ChannelSegments label={`${model.name} 的用途`} options={modelCapabilities} labels={modelCapabilityLabels} value={model.capability} onChange={(capability) => updateModel({ ...model, capability, scriptId: defaultCallScriptId(model.name, capability) })} />
-                                            <ChannelRemoveConfirmation question={`移除模型「${model.name}」？`} action="移除" fallbackFocus={searchInput} onConfirm={() => removeModels(new Set([model.name]))}>
-                                                <SettingsButton type="button" variant="ghost" size="xs" className={styles.channelDelete} aria-label={`移除模型 ${model.name}`}><Trash2 aria-hidden className="size-3.5" />移除</SettingsButton>
-                                            </ChannelRemoveConfirmation>
+                                            {editor ? <div className="flex items-center gap-1">
+                                                <SettingsButton type="button" size="xs" variant="ghost" aria-expanded={configModel === model.name} aria-label={`配置模型 ${model.name}`} onClick={() => setConfigModel(configModel === model.name ? null : model.name)}><SlidersHorizontal aria-hidden className="size-3.5" />配置</SettingsButton>
+                                                {removeControl}
+                                            </div> : removeControl}
+                                            {editor && configModel === model.name ? <div className="col-span-full w-full border-t border-(--channel-line) pt-2.5">
+                                                <PluginBoundary resetKey={editor} pluginId={editor.pluginId} contributionId={editor.id} callbackName="Content">
+                                                    <editor.value.Content model={{ name: model.name, capability: model.capability }} value={model.config} onChange={(next: unknown) => updateModel({ ...model, config: next })} />
+                                                </PluginBoundary>
+                                            </div> : null}
                                         </article>
                                     );
                                 }) : <div className="py-8 text-center text-xs text-(--channel-secondary)">没有匹配的模型，请调整搜索词。</div>}
@@ -216,7 +325,7 @@ export function ChannelEditorPanel({ channel, groupId, onChange, newChannel, spo
                 ) : <div className="py-8 text-center text-sm text-(--channel-secondary)">选择或新增 Key 分组，填写密钥并管理模型。</div>}
             </div>
             {fetched && group ? <ModelSelectModal group={group} {...fetched} onConfirm={addModels} onClose={() => setFetched(null)} /> : null}
-            {callTarget ? <ModelCallSelectModal {...callTarget} onSelect={updateModel} onClose={() => setCallTarget(null)} /> : null}
+            {callTarget && group ? <ModelCallSelectModal {...callTarget} kind={channel.kind} onSelect={updateModel} onClose={() => setCallTarget(null)} /> : null}
         </div>
     );
 }

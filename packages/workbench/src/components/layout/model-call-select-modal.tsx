@@ -1,4 +1,4 @@
-import type { ChannelModel } from "@infinite-canvas/shared/channels";
+import type { ChannelModel, ModelChannel } from "@infinite-canvas/shared/channels";
 import { modelCapabilityLabels } from "@workbench/constant/labels";
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
 import { Input } from "@infinite-canvas/plugin-sdk/ui/input";
@@ -9,11 +9,10 @@ import { Dialog, DropdownMenu } from "radix-ui";
 import { useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { defaultCallScriptId } from "@workbench/lib/model-utils";
 import { builtinCallScripts } from "@infinite-canvas/model-runtime/call-scripts/builtin";
 import { createCallScriptSource } from "@infinite-canvas/model-runtime/call-scripts/template";
 import { callScriptsReady, listCallScripts, useCallScriptStore } from "@workbench/stores/use-call-script-store";
-import { useConfigStore } from "@workbench/stores/use-config-store";
+import { channelModelScriptId, useConfigStore } from "@workbench/stores/use-config-store";
 import { modelCapabilities, type CallScript, type ModelCapability } from "@infinite-canvas/shared/models";
 import { ModelScriptEditor } from "./model-script-editor";
 import { ChannelSegments } from "./channel-segments";
@@ -22,7 +21,7 @@ import { ListEmpty } from "@workbench/components/ui/list-empty";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import styles from "./app-config-modal.module.css";
 
-export function ModelCallSelectModal({ model, trigger, onSelect, onClose }: { model: ChannelModel; trigger: HTMLButtonElement; onSelect: (model: ChannelModel) => void; onClose: () => void }) {
+export function ModelCallSelectModal({ model, kind, trigger, onSelect, onClose }: { model: ChannelModel; kind: ModelChannel["kind"]; trigger: HTMLButtonElement; onSelect: (model: ChannelModel) => void; onClose: () => void }) {
     const saved = useCallScriptStore((state) => state.scripts);
     const removedBuiltinIds = useCallScriptStore((state) => state.removedBuiltinIds);
     const pluginScripts = useCallScriptStore((state) => state.pluginScripts);
@@ -58,7 +57,7 @@ export function ModelCallSelectModal({ model, trigger, onSelect, onClose }: { mo
     }, [editing, panel]);
     const options = listCallScripts(saved, removedBuiltinIds, pluginScripts);
     const sourceOf = (id: string) => builtinCallScripts.some((item) => item.id === id) ? "builtin" : pluginScripts.some((item) => item.id === id) ? "plugin" : "custom";
-    const selected = model.scriptId ?? defaultCallScriptId(model.name, model.capability);
+    const selected = channelModelScriptId(model, kind);
     const current = options.find((option) => option.id === selected && option.capability === model.capability);
     const visible = options.filter((option) => option.capability === capability && (category === "all" || sourceOf(option.id) === category) && `${option.name} ${option.description}`.toLowerCase().includes(search.toLowerCase()));
 
@@ -167,7 +166,7 @@ export function ModelCallSelectModal({ model, trigger, onSelect, onClose }: { mo
                                     {visible.map((option) => {
                                         const active = option.id === current?.id;
                                         const source = sourceOf(option.id), readonly = source !== "custom";
-                                        const inUse = option.id === selected || channels.some((channel) => channel.groups.some((group) => group.models.some((item) => (item.scriptId ?? defaultCallScriptId(item.name, item.capability)) === option.id)));
+                                        const inUse = option.id === selected || channels.some((channel) => channel.groups.some((group) => group.models.some((item) => channelModelScriptId(item, channel.kind) === option.id)));
                                         return <article key={option.id} data-active={active} className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-(--channel-line) transition-colors duration-150 hover:bg-(--call-option-hover) data-[active=true]:bg-(--call-option-hover) motion-reduce:transition-none">
                                             <button type="button" aria-label={`使用${option.name}`} aria-pressed={active} disabled={!option.source} className="flex min-h-36 min-w-0 flex-1 cursor-pointer flex-col gap-3 rounded-t-xl p-4 text-left outline-(--channel-secondary) focus-visible:outline-1 focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed disabled:opacity-50" onClick={() => { onSelect({ ...model, capability: option.capability, scriptId: option.id }); dismiss(); }}>
                                                 <span className="flex w-full items-start gap-3">

@@ -188,6 +188,8 @@ export default definePlugin({
 | `canvasSideTabs`（`canvas-side-tabs`） | `{ title, icon?, hidden?, Content }`，画布左侧面板标签，`Content` 接收 `{ ctx, view }` |
 | `pages`（`pages`） | `{ id, title, icon?, navigation?, Content }`，独立页面；`navigation: true` 时进入主导航 |
 | `settings`（`settings`） | `{ id, title, Content }`，显示在「设置 → 插件 → 插件详情」，多个贡献即多个标签 |
+| `channelTypes`（`channel-types`） | `{ id, title, Content, listModels }`，用于「设置 → 渠道」。贡献 ID 形如 `example:channel`，贡献值里的 `id` 是保存在渠道中的类型。`Content` 接收 `{ channel, onChange, ctx }`，`listModels(channel, { signal, storage })` 返回可勾选的模型，模型可带 `capability`、`scriptId` 和 `config`。 |
+| `modelConfigEditors`（`model-config-editors`） | `{ scriptId, Content, resolve? }`，为指定调用脚本提供模型配置。`Content` 接收 `{ model, value, onChange }`，可选的 `resolve(config, { model, capability })` 在提交生成前解析保存的配置。 |
 
 ### 列表改写
 

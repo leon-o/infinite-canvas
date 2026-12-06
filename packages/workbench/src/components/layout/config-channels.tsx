@@ -1,25 +1,38 @@
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
 import { Input } from "@infinite-canvas/plugin-sdk/ui/input";
+import { channelTypes } from "@infinite-canvas/plugin-sdk/builtin";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@infinite-canvas/plugin-sdk/ui/alert-dialog";
 import { ExternalLink, Plus, Trash2 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@infinite-canvas/plugin-sdk/ui/select";
 import { toast } from "sonner";
-import type { ModelChannel } from "@infinite-canvas/shared/channels";
+import { defaultChannelKind, type ModelChannel } from "@infinite-canvas/shared/channels";
+import { useRef, useState } from "react";
 import { channelSponsors, type ChannelSponsor } from "@workbench/constant/channel-sponsors";
-import { createModelChannel, createModelGroup, normalizeChannelModels, updateChannels, useConfigStore } from "@workbench/stores/use-config-store";
+import { createModelChannel, createModelGroup, updateChannels, useConfigStore } from "@workbench/stores/use-config-store";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
+import { applicationBinding, pluginRegistry } from "@workbench/lib/plugins/registry";
+import { usePluginStore } from "@workbench/stores/use-plugin-store";
 import { ChannelEditorPanel } from "./channel-editor-panel";
 import { ChannelRemoveConfirmation } from "./channel-remove-confirmation";
 import styles from "./app-config-modal.module.css";
 import "./config-network.css";
 
 export function ConfigChannels({ signal }: { signal: AbortSignal }) {
+    usePluginStore((state) => state.revision);
     const config = useConfigStore((state) => state.config);
     const requestedSelection = useConfigStore((state) => state.configSelection);
     const channels = config.channels;
     const selectedChannel = channels.find((channel) => channel.id === requestedSelection.channelId) ?? channels[0];
+    const openAi = selectedChannel?.kind === defaultChannelKind;
+    const channelKinds = pluginRegistry.query(channelTypes, applicationBinding);
+    const hasPluginChannelTypes = channelKinds.length > 0;
+    const knownKind = openAi || channelKinds.some(({ value }) => value.id === selectedChannel?.kind);
+    const [kindChange, setKindChange] = useState<{ channelId: string; kind: string } | null>(null);
+    const kindTrigger = useRef<HTMLButtonElement>(null);
     const groupId = selectedChannel?.groups.find((group) => group.id === requestedSelection.groupId)?.id ?? selectedChannel?.groups[0]?.id;
     // 只有当前渠道真正有了模型才切到分组与模型列表；名称、地址、密钥的变化都留在赞助商视图。
     const newChannel = Boolean(selectedChannel && !selectedChannel.groups.some((group) => group.models.length));
+    const showGroups = (!selectedChannel || openAi) && !newChannel;
     const saveChannels = (next: ModelChannel[]) => {
         if (signal.aborted) return;
         void updateChannels(next).catch(() => {
@@ -27,8 +40,11 @@ export function ConfigChannels({ signal }: { signal: AbortSignal }) {
         });
     };
     const updateChannel = (channel: ModelChannel) => {
-        const next = { ...channel, groups: channel.groups.map((group) => ({ ...group, models: normalizeChannelModels(group.models) })) };
-        saveChannels(useConfigStore.getState().config.channels.map((item) => item.id === channel.id ? next : item));
+        saveChannels(useConfigStore.getState().config.channels.map((item) => item.id === channel.id ? channel : item));
+    };
+    const changeKind = (channelId: string, kind: string) => {
+        const channel = useConfigStore.getState().config.channels.find((item) => item.id === channelId);
+        if (channel && kind !== channel.kind) updateChannel({ ...channel, kind, groups: [] });
     };
     const addChannel = () => {
         const channel = createModelChannel({ name: `渠道 ${channels.length + 1}` });
@@ -85,12 +101,25 @@ export function ConfigChannels({ signal }: { signal: AbortSignal }) {
             </div>
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 {selectedChannel ? <div className="settings-network generation-workspace-controls shrink-0 border-b border-(--channel-line) p-4">
-                    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+                    <div className={hasPluginChannelTypes ? "grid gap-3 sm:grid-cols-2" : "grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"}>
                         <label className="grid min-w-0 gap-1.5 text-xs font-medium">渠道名称<Input className="settings-network-field text-sm! font-normal!" value={selectedChannel.name} onChange={(event) => updateChannel({ ...selectedChannel, name: event.target.value })} /></label>
-                        <label className="grid min-w-0 gap-1.5 text-xs font-medium">服务地址<Input className="settings-network-field text-sm! font-normal!" value={selectedChannel.baseUrl} onChange={(event) => updateChannel({ ...selectedChannel, baseUrl: event.target.value })} placeholder="https://api.example.com" /></label>
+                        {hasPluginChannelTypes ? <label className="grid min-w-0 gap-1.5 text-xs font-medium">渠道类型
+                            <Select value={selectedChannel.kind} onValueChange={(kind) => {
+                                if (selectedChannel.groups.some((group) => group.models.length || group.apiKey || group.hasApiKey)) setKindChange({ channelId: selectedChannel.id, kind });
+                                else changeKind(selectedChannel.id, kind);
+                            }}>
+                                <SelectTrigger ref={kindTrigger} aria-label="渠道类型" className={styles.channelSelect}><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value={defaultChannelKind}>OpenAI 兼容</SelectItem>
+                                    {!knownKind ? <SelectItem value={selectedChannel.kind} disabled>{selectedChannel.kind}（不可用）</SelectItem> : null}
+                                    {channelKinds.map(({ value }) => <SelectItem key={value.id} value={value.id}>{value.title}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                        </label> : null}
+                        {openAi ? <label className={hasPluginChannelTypes ? "grid min-w-0 gap-1.5 text-xs font-medium sm:col-span-2" : "grid min-w-0 gap-1.5 text-xs font-medium"}>服务地址<Input className="settings-network-field text-sm! font-normal!" value={selectedChannel.baseUrl} onChange={(event) => updateChannel({ ...selectedChannel, baseUrl: event.target.value })} placeholder="https://api.example.com" /></label> : null}
                     </div>
                 </div> : null}
-                {!newChannel ? <div data-channel-navigation className="settings-network generation-workspace-controls shrink-0 border-b border-(--channel-line) p-3 lg:hidden">
+                {showGroups ? <div data-channel-navigation className="settings-network generation-workspace-controls shrink-0 border-b border-(--channel-line) p-3 lg:hidden">
                     <div className="mb-2 flex items-center justify-between text-xs"><span>Key 分组</span><Button type="button" variant="ghost" size="xs" className="w-6 px-0!" aria-label="新增分组" disabled={!selectedChannel} onClick={() => addGroup(selectedChannel!)}><Plus aria-hidden className="size-3.5" /></Button></div>
                     <div className="flex items-center gap-2">
                         <Select value={groupId} onValueChange={chooseGroup} disabled={!selectedChannel}>
@@ -101,7 +130,7 @@ export function ConfigChannels({ signal }: { signal: AbortSignal }) {
                     </div>
                 </div> : null}
                 <div className="flex min-h-0 flex-1">
-                    {!newChannel ? <div data-channel-navigation className="settings-network generation-workspace-controls hidden w-40 shrink-0 flex-col border-r border-(--channel-line) lg:flex">
+                    {showGroups ? <div data-channel-navigation className="settings-network generation-workspace-controls hidden w-40 shrink-0 flex-col border-r border-(--channel-line) lg:flex">
                         <div className="flex h-14 shrink-0 items-center justify-between px-4"><h2 className="m-0 text-sm font-semibold">Key 分组</h2><Button type="button" variant="ghost" size="xs" className="w-6 px-0!" aria-label="新增分组" title="新增分组" disabled={!selectedChannel} onClick={() => addGroup(selectedChannel!)}><Plus aria-hidden className="size-4" /></Button></div>
                         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-2 pb-3">
                             {selectedChannel ? <>
@@ -114,7 +143,7 @@ export function ConfigChannels({ signal }: { signal: AbortSignal }) {
                         </div>
                     </div> : null}
                     <div className="min-h-0 min-w-0 flex-1">
-                        {selectedChannel ? <ChannelEditorPanel key={`${selectedChannel.id}:${groupId ?? ""}`} channel={selectedChannel} groupId={groupId} onChange={updateChannel} newChannel={newChannel}
+                        {selectedChannel ? <ChannelEditorPanel key={`${selectedChannel.id}:${openAi ? groupId ?? "" : selectedChannel.kind}`} channel={selectedChannel} groupId={groupId} onChange={updateChannel} newChannel={newChannel}
                             sponsors={newChannel ? <ChannelSponsorPicker onPick={applySponsor} /> : undefined} /> : <div className="flex h-full flex-col">
                             <h2 className="m-0 flex h-14 shrink-0 items-center border-b border-(--channel-line) px-4 text-sm font-semibold">模型</h2>
                             <div className="flex flex-1 items-center justify-center px-6 text-sm text-muted-foreground">选择渠道和分组，管理模型及调用方式。</div>
@@ -123,6 +152,12 @@ export function ConfigChannels({ signal }: { signal: AbortSignal }) {
                 </div>
             </div>
         </div>
+        <AlertDialog open={kindChange !== null} onOpenChange={(open) => { if (!open) setKindChange(null); }}>
+            <AlertDialogContent onCloseAutoFocus={(event) => { event.preventDefault(); kindTrigger.current?.focus(); }}>
+                <AlertDialogHeader><AlertDialogTitle>切换渠道类型？</AlertDialogTitle><AlertDialogDescription>切换后会清空当前渠道的模型和分组密钥。</AlertDialogDescription></AlertDialogHeader>
+                <AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel><AlertDialogAction onClick={() => { if (kindChange) changeKind(kindChange.channelId, kindChange.kind); }}>切换类型</AlertDialogAction></AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
     </div>;
 }
 

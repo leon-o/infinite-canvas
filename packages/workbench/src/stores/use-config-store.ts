@@ -201,7 +201,7 @@ export function channelModelScriptId(model: ChannelModel, kind: ModelChannel["ki
     return model.scriptId ?? (kind === defaultChannelKind ? defaultCallScriptId(model.name, model.capability) : undefined);
 }
 
-export function normalizeChannelModels(models: ChannelModel[], kind = defaultChannelKind): ChannelModel[] {
+function normalizeChannelModels(models: ChannelModel[], kind: ModelChannel["kind"]): ChannelModel[] {
     const seen = new Set<string>();
     return models.filter((model) => {
         if (seen.has(model.name)) return false;
