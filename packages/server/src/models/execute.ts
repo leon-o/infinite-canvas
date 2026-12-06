@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import { executeModel as runModel, type SavedCallScripts } from "@infinite-canvas/model-runtime/execute";
 import type { ScriptHost } from "@infinite-canvas/model-runtime/script";
 import { uploadPublicMedia } from "@infinite-canvas/model-runtime/object-storage";
-import { modelConnectionFingerprint } from "@infinite-canvas/shared/channels";
+import { defaultChannelKind, modelConnectionFingerprint } from "@infinite-canvas/shared/channels";
 import { ModelExecutionError, type LocalModelRequest, type ModelAsset, type ModelSource } from "@infinite-canvas/shared/model-http";
 import type { WorkspaceConfig } from "@infinite-canvas/shared/workspace-config";
 import type { ModelCallUpstream } from "@infinite-canvas/shared/model-calls";
@@ -18,7 +18,7 @@ export async function executeModel(storage: FsStorage, request: LocalModelReques
     const { channel, group } = await findChannelGroup(storage, request.call.groupId);
     if (remote && remote.channelFingerprint !== await modelConnectionFingerprint(taskId!, channel, group)) throw new ModelExecutionError("MODEL_VIDEO_CONNECTION_CHANGED");
     const model = group.models.find((item) => item.name === request.call.model);
-    if (!model || !group.apiKey || !channel.baseUrl) throw new ModelExecutionError("MODEL_CONFIG_MISSING");
+    if (!model || !channel.baseUrl || ((channel.kind ?? defaultChannelKind) === defaultChannelKind && !group.apiKey)) throw new ModelExecutionError("MODEL_CONFIG_MISSING");
     const capability = request.action === "video-query" ? "video" : request.action;
     if (model.capability !== capability || request.action !== "video-query" && model.scriptId !== request.call.scriptId) throw new ModelExecutionError("MODEL_CONFIG_MISSING");
     const config = { ...request.call, baseUrl: channel.baseUrl, apiKey: group.apiKey, agentSettings: model.agentSettings };

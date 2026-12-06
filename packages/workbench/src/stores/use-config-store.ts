@@ -11,7 +11,7 @@ import { defaultCallScriptId } from "@workbench/lib/model-utils";
 import { defaultGenerationOptions, normalizeGenerationOptions, type GenerationOptions } from "@workbench/lib/generation-options";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import { listCallScripts } from "./use-call-script-store";
-import type { ModelChannel, ModelGroup, ChannelModel } from "@infinite-canvas/shared/channels";
+import { defaultChannelKind, type ModelChannel, type ModelGroup, type ChannelModel } from "@infinite-canvas/shared/channels";
 import type { CallScript, ModelCapability } from "@infinite-canvas/shared/models";
 import type { AgentModelSettings, ModelCall, ReasoningEffort } from "@infinite-canvas/shared/model-execution";
 
@@ -60,7 +60,7 @@ export const defaultConfig: AiConfig = {
     channelMode: "local",
     baseUrl: OPENAI_BASE_URL,
     apiKey: "",
-    channels: [{ id: "default", name: "默认渠道", baseUrl: "", groups: [] }],
+    channels: [{ id: "default", kind: defaultChannelKind, name: "默认渠道", baseUrl: "", groups: [] }],
     model: "",
     imageModel: "",
     videoModel: "",
@@ -150,14 +150,14 @@ export function getModelConfigIssue(config: AiConfig, value: string, scripts: Ca
     const decoded = decodeGroupModel(value);
     const name = modelOptionName(value);
     const { channel, group, model } = findGroupModel(config, value) || {};
-    const scriptId = requestedScriptId ?? (model && (model.scriptId ?? defaultCallScriptId(model.name, model.capability)));
+    const scriptId = requestedScriptId ?? (model && channel && channelModelScriptId(model, channel.kind));
     const script = scripts.find((item) => item.id === scriptId);
     let reason: string;
     if (!value) reason = "modelRequired";
     else if (decoded && !group) reason = "groupUnavailable";
     else if (!channel || !group || !model) reason = "modelUnavailable";
     else if (!channel.baseUrl) reason = "baseUrlRequired";
-    else if (!group.apiKey && !group.hasApiKey) reason = "apiKeyRequired";
+    else if (channel.kind === defaultChannelKind && !group.apiKey && !group.hasApiKey) reason = "apiKeyRequired";
     else if (!scriptId) reason = "scriptRequired";
     else if (!script) reason = "scriptUnavailable";
     else if (script.capability !== model.capability) reason = "scriptCapabilityMismatch";
@@ -197,21 +197,25 @@ export function useEffectiveConfig() {
 /**
  * 按模型名称去重，未选择调用方式的模型按名称和用途预选脚本。
  */
-export function normalizeChannelModels(models: ChannelModel[]): ChannelModel[] {
+export function channelModelScriptId(model: ChannelModel, kind: ModelChannel["kind"]) {
+    return model.scriptId ?? (kind === defaultChannelKind ? defaultCallScriptId(model.name, model.capability) : undefined);
+}
+
+export function normalizeChannelModels(models: ChannelModel[], kind = defaultChannelKind): ChannelModel[] {
     const seen = new Set<string>();
     return models.filter((model) => {
         if (seen.has(model.name)) return false;
         seen.add(model.name);
         return true;
-    }).map((model) => ({ ...model, scriptId: model.scriptId ?? defaultCallScriptId(model.name, model.capability) }));
+    }).map((model) => ({ ...model, scriptId: channelModelScriptId(model, kind) }));
 }
 
-export function createModelGroup({ id = nanoid(), name = "新分组", apiKey = "", hasApiKey = false, models = [] }: Partial<ModelGroup> = {}): ModelGroup {
-    return { id, name, apiKey, hasApiKey, models: normalizeChannelModels(models) };
+export function createModelGroup({ id = nanoid(), name = "新分组", apiKey = "", hasApiKey = false, models = [] }: Partial<ModelGroup> = {}, kind = defaultChannelKind): ModelGroup {
+    return { id, name, apiKey, hasApiKey, models: normalizeChannelModels(models, kind) };
 }
 
-export function createModelChannel({ id = nanoid(), name = "新渠道", baseUrl = "", groups = [] }: Partial<ModelChannel> = {}): ModelChannel {
-    return { id, name, baseUrl, groups: groups.map(createModelGroup) };
+export function createModelChannel({ id = nanoid(), kind = defaultChannelKind, name = "新渠道", baseUrl = "", groups = [] }: Partial<ModelChannel> = {}): ModelChannel {
+    return { id, kind, name, baseUrl, groups: groups.map((group) => createModelGroup(group, kind)) };
 }
 
 export function encodeGroupModel(groupId: string, model: string) {
@@ -250,7 +254,7 @@ export function resolveModelRequestConfig(config: AiConfig, value: string, reque
     const issue = getModelConfigIssue(config, value, undefined, requestedScriptId);
     if (issue) throw new Error(issue.message);
     const { channel, group, model } = findGroupModel(config, value)!;
-    const scriptId = requestedScriptId ?? model!.scriptId ?? defaultCallScriptId(model!.name, model!.capability);
+    const scriptId = (requestedScriptId ?? channelModelScriptId(model!, channel.kind))!;
     const callScript = listCallScripts().find((item) => item.id === scriptId)!;
     return {
         groupId: group.id,
@@ -299,7 +303,7 @@ async function importChannelFromUrl() {
     history.replaceState(null, "", `${location.pathname}${params.size ? `?${params}` : ""}${location.hash}`);
     if (apiKey) toast.warning("温馨提示：您的密钥出现在了网页地址中，建议使用完后轮换密钥，避免泄漏。", { ...workbenchMessageOptions.warning, duration: 15000 });
     const current = useConfigStore.getState().config.channels;
-    const existing = current.find((item) => item.baseUrl.replace(/\/+$/, "") === baseUrl);
+    const existing = current.find((item) => item.kind === defaultChannelKind && item.baseUrl.replace(/\/+$/, "") === baseUrl);
     const sameKey = existing?.groups.find((item) => item.apiKey === apiKey);
     if (existing && (!apiKey || sameKey)) {
         useConfigStore.setState({ isConfigOpen: true, configSelection: { tab: "builtin:channels", channelId: existing.id, groupId: sameKey?.id ?? existing.groups[0]?.id } });
@@ -346,4 +350,3 @@ function pickDefaultModel(config: AiConfig, capability: ModelCapability, current
     const normalized = normalizeModelOptionValue(current, config.channels);
     return current ? normalized : options[0] || "";
 }
-

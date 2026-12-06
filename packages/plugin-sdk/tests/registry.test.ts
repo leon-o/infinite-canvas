@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { z } from "zod";
 import { memo } from "react";
 import { ExtensionRegistry, PluginScope, contribute, defineCapability, defineExtensionPoint, type ScopeBinding } from "../src/runtime/index";
-import { nodes, menus, pages, themes, layouts, agentTools, syncTransports } from "../src/builtin";
+import { nodes, menus, pages, themes, layouts, agentTools, syncTransports, modelConfigEditors, channelTypes } from "../src/builtin";
 
 const binding = (): ScopeBinding => ({ kind: "view", workspaceId: "workspace", projectId: "project", viewId: "view", signal: new AbortController().signal });
 const point = defineExtensionPoint({ id: "provider:tools", schema: z.object({ title: z.string() }) });
@@ -103,6 +103,24 @@ test("能力句柄校验输入输出，调用方关闭后拒绝", async () => {
     await caller.close();
     assert.throws(() => handle.double({ value: 1 }));
     await host.scope.close();
+});
+
+test("渠道类型要求连接界面与模型来源", () => {
+    const Content = memo(() => null);
+    assert.equal(channelTypes.scope, "application");
+    const ok = channelTypes.schema.safeParse({ id: "comfyui", title: "ComfyUI", Content, listModels: async () => [] });
+    assert.equal(ok.success, true);
+    assert.equal(channelTypes.schema.safeParse({ id: "openai", title: "OpenAI", Content, listModels: async () => [] }).success, false);
+    assert.equal(channelTypes.schema.safeParse({ id: "comfyui", title: "ComfyUI", Content }).success, false);
+    assert.equal(channelTypes.schema.safeParse({ id: "comfyui", Content, listModels: async () => [] }).success, false);
+});
+
+test("配置编辑器贡献点要求脚本标识与组件", () => {
+    const Content = memo(() => null);
+    assert.equal(modelConfigEditors.scope, "workspace");
+    assert.equal(modelConfigEditors.schema.safeParse({ scriptId: "p:script", Content }).success, true);
+    assert.equal(modelConfigEditors.schema.safeParse({ scriptId: "p:script", Content, resolve: async () => ({}) }).success, true);
+    assert.equal(modelConfigEditors.schema.safeParse({ scriptId: "p:script" }).success, false);
 });
 
 test("内置扩展点按固定作用域校验贡献", () => {

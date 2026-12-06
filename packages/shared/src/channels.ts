@@ -6,6 +6,11 @@ import type { AgentModelSettings } from "./model-execution.js";
 
 export type ModelListFormat = "openai" | "gemini";
 
+/** 渠道类型：内置 OpenAI 兼容，其余为插件贡献的类型标识。 */
+export type ModelChannelKind = "openai" | (string & {});
+
+export const defaultChannelKind: ModelChannelKind = "openai";
+
 export type ChannelModel = {
     name: string;
     capability: ModelCapability;
@@ -13,6 +18,10 @@ export type ChannelModel = {
      * 新增模型时按名称和用途预选脚本；用户可以重新选择。
      */
     scriptId?: string;
+    /**
+     * 由 scriptId 对应的调用脚本解释的配置；平台不解析。
+     */
+    config?: unknown;
     agentSettings?: AgentModelSettings;
 };
 
@@ -45,6 +54,10 @@ export type ModelChannel = {
      */
     id: string;
     /**
+     * 渠道类型；`openai` 是内置类型，其余由插件通过 channelTypes 贡献。
+     */
+    kind: ModelChannelKind;
+    /**
      * 渠道显示名称。
      */
     name: string;
@@ -66,11 +79,12 @@ export function modelConnectionFingerprint(token: string, channel: ModelChannel,
 }
 
 export const channelsSchema = z.array(z.object({
-    id: z.string(), name: z.string(), baseUrl: z.string(),
+    id: z.string(), kind: z.string().default(defaultChannelKind), name: z.string(), baseUrl: z.string(),
     groups: z.array(z.object({
         id: z.string(), name: z.string(), apiKey: z.string(), hasApiKey: z.boolean().optional(),
         models: z.array(z.object({
             name: z.string(), capability: z.enum(modelCapabilities), scriptId: z.string().optional(),
+            config: z.unknown().optional(),
             agentSettings: z.object({ contextWindow: z.number().optional(), reasoningEffort: z.enum(["auto", "low", "medium", "high", "xhigh"]).optional(), autoCompact: z.boolean().optional() }).optional(),
         })),
     })),

@@ -9,7 +9,8 @@ import { commandSchema, defineCommand } from "./commands";
 import type { PluginAgentTool } from "./types";
 import { projectDomainDeclarationSchema, type PluginProjectDomainDeclaration, type PluginScopeKind } from "@infinite-canvas/shared/plugins";
 import { canvasDocumentOpSchema } from "@infinite-canvas/shared/canvas/ops/apply";
-import { modelCapabilities, type CallScript } from "@infinite-canvas/shared/models";
+import { modelCapabilities, type CallScript, type ModelCapability } from "@infinite-canvas/shared/models";
+import { defaultChannelKind, type ModelChannel } from "@infinite-canvas/shared/channels";
 import type { PluginSyncTransport, ResourcesCapability } from "./types";
 import { syncTransportFieldKeySchema, syncTransportIdSchema } from "@infinite-canvas/shared/workspace-config";
 
@@ -98,6 +99,40 @@ export const callScripts = point<Omit<CallScript, "id">>("call-scripts", "worksp
     capability: z.enum(modelCapabilities), source: z.string().min(1),
 }).strict());
 export const themes = point<PluginAppearance>("themes", "application", pluginAppearanceSchema);
+
+/** 渠道模型的配置编辑器；resolve 在调用前把引用解析成脚本能直接用的数据。 */
+export type ModelConfigEditor = {
+    scriptId: string;
+    Content: ElementType;
+    resolve?: (config: unknown, env: { model: string; capability: ModelCapability }) => Promise<unknown>;
+};
+export const modelConfigEditors = point<ModelConfigEditor>("model-config-editors", "workspace", z.object({
+    scriptId: z.string().min(1),
+    Content: component,
+    resolve: callback.optional(),
+}).strict() as z.ZodType<ModelConfigEditor>);
+
+/** 插件型渠道：连接界面与模型来源都由插件决定。 */
+export type ChannelTypeModel = {
+    name: string;
+    label?: string;
+    capability?: ModelCapability;
+    scriptId?: string;
+    config?: unknown;
+};
+export type ChannelType = {
+    id: string;
+    title: string;
+    Content: ElementType;
+    /** 插件自己的模型来源；storage 是该插件的数据存储，可直接读自己的工作流库。 */
+    listModels: (channel: ModelChannel, ctx: { signal: AbortSignal; storage: PluginStorage }) => Promise<ChannelTypeModel[]>;
+};
+export const channelTypes = point<ChannelType>("channel-types", "application", z.object({
+    id: z.string().min(1).refine((id) => id !== defaultChannelKind),
+    title: z.string().min(1),
+    Content: component,
+    listModels: callback,
+}).strict() as z.ZodType<ChannelType>);
 
 export const canvasSelectionSchema: z.ZodType<CanvasSelection> = z.object({ nodeIds: z.array(z.string()), connectionId: z.string().nullable() }).strict();
 export const canvasViewportSchema = z.object({ x: z.number().finite(), y: z.number().finite(), k: z.number().finite().positive() }).strict();
