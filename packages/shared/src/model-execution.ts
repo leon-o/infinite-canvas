@@ -47,6 +47,10 @@ export type ModelExecutionConfig = {
      * 所选模型的聊天设置，工具执行函数仍由宿主提供。
      */
     agentSettings?: AgentModelSettings;
+    /**
+     * 模型级配置，来自渠道模型；由调用脚本自行解释，平台不解析。
+     */
+    modelConfig?: unknown;
 };
 
 export type ModelCall = ModelExecutionConfig & { groupId: string; scriptId: string; script: string };
@@ -91,4 +95,3 @@ export type VideoTaskQuery = { call: ModelCall; taskId: string };
  * model 保存用户选择的模型标识，scriptId 和 script 保存提交时的脚本身份与源码，供恢复查询使用。
  */
 export type VideoTaskIdentity = { id: string; model: string; scriptId: string; script: string };
-

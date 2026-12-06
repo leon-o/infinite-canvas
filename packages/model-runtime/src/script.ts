@@ -237,6 +237,7 @@ export async function runScript<T = unknown>(args: ScriptArgs, host: ScriptHost)
         apiKey: config.apiKey,
         systemPrompt: config.systemPrompt,
         reasoningEffort: config.reasoningEffort,
+        modelConfig: config.modelConfig,
         prompt: args.prompt ?? "",
         images: args.images ?? [],
         videos: args.videos ?? [],

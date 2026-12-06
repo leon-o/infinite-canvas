@@ -1,7 +1,8 @@
 import { nanoid } from "nanoid";
 
-import { channelWrites, resolveModelRequestConfig, type AiConfig } from "@workbench/stores/use-config-store";
+import { channelWrites, type AiConfig } from "@workbench/stores/use-config-store";
 import { callScriptsReady } from "@workbench/stores/use-call-script-store";
+import { resolveModelCall } from "@workbench/lib/model-config";
 import { models } from "./models/runtime";
 import type { ModelRequestOptions } from "./models/types";
 import type { AiTextMessage } from "@infinite-canvas/shared/model-execution";
@@ -65,7 +66,7 @@ export async function requestEdit(config: AiConfig, prompt: string, references: 
 
 export async function requestGeneration(config: AiConfig, prompt: string, options?: ModelRequestOptions, references: ReferenceImage[] = []) {
     await Promise.all([callScriptsReady, channelWrites.flush()]);
-    const requestConfig = resolveModelRequestConfig(config, config.model || config.imageModel);
+    const requestConfig = await resolveModelCall(config, config.model || config.imageModel, options?.signal);
     const dimensions = parseImageDimensions(config.size);
     const ratio = dimensions ? `${dimensions.width}:${dimensions.height}` : config.size === "auto" ? undefined : config.size;
     const resolution = dimensions ? Object.keys(imageSizePresets).find((scale) => Object.values(imageSizePresets[scale]).includes(config.size))?.toUpperCase() : undefined;
@@ -87,10 +88,9 @@ export async function requestGeneration(config: AiConfig, prompt: string, option
 
 export async function requestImageQuestion(config: AiConfig, messages: AiTextMessage[], onDelta: (text: string) => void, options?: ModelRequestOptions) {
     await Promise.all([callScriptsReady, channelWrites.flush()]);
-    const requestConfig = resolveModelRequestConfig(config, config.model || config.textModel);
+    const requestConfig = await resolveModelCall(config, config.model || config.textModel, options?.signal);
     return models.generateText({
         call: requestConfig,
         messages: config.systemPrompt ? [{ role: "system", content: config.systemPrompt }, ...messages] : messages,
     }, { ...options, onEvent: (event) => onDelta(event.text) });
 }
-

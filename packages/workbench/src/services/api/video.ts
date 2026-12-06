@@ -3,6 +3,7 @@ import { modelAssetUrl, type ModelAsset, ModelExecutionError } from "@infinite-c
 import { modelConnectionFingerprint } from "@infinite-canvas/shared/channels";
 
 import { clampVideoSeconds, computeVideoSize, inferVideoRatio } from "@workbench/lib/media-size";
+import { resolveModelCall } from "@workbench/lib/model-config";
 import { readMediaBlob, uploadMediaFile, type UploadedFile } from "@workbench/services/file-storage";
 import { boolConfig, channelWrites, encodeGroupModel, findGroupModel, resolveModelRequestConfig, type AiConfig } from "@workbench/stores/use-config-store";
 import { callScriptsReady } from "@workbench/stores/use-call-script-store";
@@ -53,7 +54,7 @@ export function isLocalVideoPending(error: unknown) {
 export async function createVideoGenerationTask(config: AiConfig, prompt: string, references: ReferenceImage[] = [], options?: VideoMediaOptions): Promise<VideoGenerationTask> {
     await Promise.all([callScriptsReady, channelWrites.flush()]);
     const model = config.model || config.videoModel;
-    const requestConfig = resolveModelRequestConfig(config, model);
+    const requestConfig = await resolveModelCall(config, model, options?.signal);
     const ratio = inferVideoRatio(config.size);
     const result = await models.createVideoTask({
         call: requestConfig, prompt,

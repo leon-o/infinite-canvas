@@ -2,11 +2,13 @@ import { nanoid } from "nanoid";
 import type { ModelMessage } from "ai";
 import { formatChatImagePrompt } from "@infinite-canvas/shared/chat";
 import { PluginError } from "@infinite-canvas/shared/plugins";
+import { ModelExecutionError } from "@infinite-canvas/shared/model-http";
 
 import { useAgentStore } from "@workbench/stores/use-agent-store";
 import { useCanvasStore } from "@workbench/stores/canvas/use-canvas-store";
 import { agentHistoryReady, confirmChatSubmission, useAgentChatStore, type AgentChatImage, type AgentChatItem, type ChatSubmission } from "@workbench/stores/use-agent-chat-store";
-import { channelWrites, resolveModelRequestConfig, useConfigStore } from "@workbench/stores/use-config-store";
+import { channelWrites, useConfigStore } from "@workbench/stores/use-config-store";
+import { resolveModelCall } from "@workbench/lib/model-config";
 import { callScriptsReady } from "@workbench/stores/use-call-script-store";
 import { createCanvasTools } from "@workbench/lib/agent/canvas-tools";
 import { runModelCall } from "./model-plugin";
@@ -119,10 +121,10 @@ async function runAgentMessage(projectId: string, threadId: string, options: Age
         agent.setAgentState({ liveItems: items });
     };
     try {
-        await channelWrites.flush();
+        await Promise.all([callScriptsReady, channelWrites.flush()]);
         signal.throwIfAborted();
         const config = useConfigStore.getState().config;
-        const requestConfig = resolveModelRequestConfig(config, config.textModel);
+        const requestConfig = await resolveModelCall(config, config.textModel, signal);
         requestConfig.reasoningEffort = requestConfig.agentSettings?.reasoningEffort ?? config.reasoningEffort;
         failureMessage = "本次回复未完成，请稍后重试，或在渠道设置中检查模型与调用方式。";
         const result = await runModelCall<TextAgentResult>({
@@ -205,7 +207,7 @@ async function runAgentMessage(projectId: string, threadId: string, options: Age
         if (error instanceof Error && error.message === "CHAT_CONTEXT_TOO_RECENT") failureMessage = "最近两轮内容需要保留，目前没有更早的内容可以压缩。请新建对话，或选择上下文容量更大的模型。";
         if (error instanceof Error && error.message === "CHAT_REFERENCE_MISSING") failureMessage = "参考图暂时无法读取，请重新添加图片后发送。";
         if (error instanceof Error && error.message === "TEXT_REASONING_UNSUPPORTED") failureMessage = "当前模型的调用方式不支持所选思考强度，请选择自动或其他档位。";
-        const text = signal.aborted ? "已停止本次回复，已完成的画布操作会保留。" : failureMessage;
+        const text = signal.aborted ? "已停止本次回复，已完成的画布操作会保留。" : error instanceof ModelExecutionError ? error.message : failureMessage;
         items = items.map((item) => item.status === "running" ? { ...item, status: "failed" } : item);
         items.push({ id: nanoid(), role: "error", text });
         history.updateThread(threadId, { items, messages: [...messages], contextMessages: [...contextMessages], contextTokens });

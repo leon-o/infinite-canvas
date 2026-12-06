@@ -266,6 +266,7 @@ export function resolveModelRequestConfig(config: AiConfig, value: string, reque
         scriptId,
         script: callScript.source,
         agentSettings: model!.agentSettings,
+        modelConfig: model!.config,
     };
 }
 

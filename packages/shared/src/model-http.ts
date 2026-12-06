@@ -65,6 +65,7 @@ export function modelAssetUrl(asset: ModelAsset) {
 export const modelCallSchema = z.object({
     groupId: z.string(), model: z.string(), scriptId: z.string(), script: z.string(), systemPrompt: z.string(),
     reasoningEffort: z.enum(["auto", "low", "medium", "high", "xhigh"]),
+    modelConfig: z.unknown().optional(),
 }).strict();
 const sourceSchema = z.union([modelResourceSchema, z.object({ url: z.string().url() })]);
 export const localModelRequestSchema = z.object({

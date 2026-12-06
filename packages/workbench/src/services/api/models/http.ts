@@ -142,7 +142,7 @@ export function createHttpModels(): ModelAdapter {
         }
     }
     async function execute<T>(action: LocalModelRequest["action"], call: ModelCall, payload: Omit<LocalModelRequest, "action" | "call">, options?: ModelRequestOptions & { onEvent?: (event: ModelTextEvent) => void }): Promise<T> {
-        const { groupId, model, scriptId, script, systemPrompt, reasoningEffort } = call;
+        const { groupId, model, scriptId, script, systemPrompt, reasoningEffort, modelConfig } = call;
         try {
             await Promise.all([channelWrites.flush(), callScriptsSaved, workspaceConfigWrites.flush()]);
             options?.signal?.throwIfAborted();
@@ -152,7 +152,7 @@ export function createHttpModels(): ModelAdapter {
                 options?.signal?.throwIfAborted();
                 const submission = readTaskResponse("/api/models/task", {
                     method: "POST", headers: { "content-type": "application/json" },
-                    body: JSON.stringify({ taskId, target: options?.target, request: { action, call: { groupId, model, scriptId, script, systemPrompt, reasoningEffort }, ...payload } }),
+                    body: JSON.stringify({ taskId, target: options?.target, request: { action, call: { groupId, model, scriptId, script, systemPrompt, reasoningEffort, modelConfig }, ...payload } }),
                 }).then((snapshot) => { assertModelTaskTarget(snapshot, taskId, options?.target); return snapshot; });
                 options?.onTaskSubmission?.(submission);
                 let submitted = await submission;
@@ -176,7 +176,7 @@ export function createHttpModels(): ModelAdapter {
             }
             const response = await fetch("/api/models/execute", {
                 method: "POST", headers: { "content-type": "application/json" }, signal: options?.signal,
-                body: JSON.stringify({ action, call: { groupId, model, scriptId, script, systemPrompt, reasoningEffort }, ...payload } satisfies LocalModelRequest),
+                body: JSON.stringify({ action, call: { groupId, model, scriptId, script, systemPrompt, reasoningEffort, modelConfig }, ...payload } satisfies LocalModelRequest),
             });
             if (!response.ok || !response.headers.get("content-type")?.includes("text/event-stream")) throw new ModelExecutionError("MODEL_UNAVAILABLE");
             let completed = false;
