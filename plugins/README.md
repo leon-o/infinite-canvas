@@ -7,6 +7,7 @@
 | [api-stats](./api-stats/) | 模型调用统计与调用详情 |
 | [themes](./themes/) | 工作台与画布主题、侧栏布局、自定义配色与导航入口 |
 | [multi-format-renderer](./multi-format-renderer/) | 多格式渲染器：HTML、Markdown、SVG 编辑与预览 |
+| [comfyui](./comfyui/GUIDE.md) | 将 ComfyUI API 工作流用作图片和视频渠道模型 |
 | [panorama](./panorama/) | 3D 全景图节点 |
 | [director-desk](./director-desk/GUIDE.md) | 三维摆位、机位取景、环绕镜头布局与分镜回传 |
 | [webdav-sync](./webdav-sync/GUIDE.md) | WebDAV 连接与工作区数据同步 |

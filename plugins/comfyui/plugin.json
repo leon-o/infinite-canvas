@@ -1,0 +1,6 @@
+{
+  "name": "ComfyUI 工作流",
+  "description": "将 ComfyUI API 工作流用作图片和视频渠道模型，支持在画布中生成以及由 Agent 编辑工作流。",
+  "version": "0.1.0",
+  "author": "Infinite Canvas"
+}
