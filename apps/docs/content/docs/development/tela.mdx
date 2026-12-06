@@ -1,0 +1,106 @@
+---
+title: Tela 本地引擎
+description: 用本机 tela（MiniMax-H3）在画布里生图、生视频
+---
+
+# Tela 本地引擎
+
+`plugins/tela` 提供两个调用方式：`tela:image`（MiniMax-H3-Image 生图与参考图编辑）和 `tela:video`（Ref2VA / FL2VA 生视频、首尾帧、换脸）。
+
+tela 的 HTTP 接口只收本地文件路径、只把产物写成文件，而画布要的是 HTTP 字节；中间那层 **tela-bridge** 负责这些，同时托管 `tela serve` 的生命周期：
+
+```text
+画布 → 调用脚本 → tela-bridge(8766) → tela serve(8765) → GPU
+                        ├── /presets  列出可选的 preset
+                        ├── 按模型启动 / 重启 serve
+                        └── 素材落盘、任务队列、产物回传
+```
+
+## 启动桥
+
+```powershell
+node plugins\tela\bridge\tela-bridge.mjs --tela-root E:\AI\tela
+```
+
+不需要手动 `tela serve`：桥在第一次请求时按所选模型启动它，之后复用；换模型时自动停掉重启。
+
+默认值都从 `--tela-root` 推出来：
+
+| 项 | 默认 |
+| --- | --- |
+| 可执行文件 | `<root>\bin\bin\tela.exe` |
+| 模型（presets） | `<root>\bin\presets\*.txt` |
+| ffmpeg | `<root>\tools\ffmpeg-7.0.2-essentials_build\bin`（自动加进 PATH 和 `H3_CODEC_FFMPEG`） |
+| 内部 serve | `127.0.0.1:8765` |
+| 桥自己 | `127.0.0.1:8766` |
+
+`--tela-root` 也可用环境变量 `TELA_ROOT`；不填时默认找桥旁边的 tela 目录。其他参数：`--exe`、`--presets`、`--models`（传给 `TELA_MODELS`）、`--ffmpeg`、`--tela-listen`、`--listen`、`--out`、`--start-timeout`（毫秒，默认 180000）。
+
+如果 `--tela-listen` 上已经有别人启动的 tela serve，桥会改为**连接模式**：不接管、不能切换模型，日志里会提示。想让桥接管，先停掉那个进程。
+
+## 模型就是 presets
+
+`bin\presets\*.txt` 的文件名就是模型 ID。Tela 渠道从桥的 GET /presets 读取可选预设。
+
+加一个模型就是加一个 preset 文件，例如 `bin\presets\my-image.txt`：
+
+```ini
+checkpoint=minimax_h3_image_pruned_int8_convrot.safetensors
+quant=dit=int8
+image-vae=auto
+```
+
+预设决定 checkpoint 和量化。桥从可识别的 checkpoint 文件名判断用途。用途未知时，可在勾选模型后选择调用方式。
+
+## 构建与启用
+
+仓库内开发时先构建一次（改代码后重跑），再到「设置 → 插件」启用「Tela 本地引擎」：
+
+```bash
+pnpm --dir plugins/tela build
+```
+
+## 渠道配置
+
+1. 在「设置 → 渠道」新增渠道，类型选「Tela 本地引擎」。
+2. 桥地址填 `http://127.0.0.1:8766`，勾选要使用的预设。
+3. 在模型行确认调用方式。图片选「Tela 本地生图」，视频选「Tela 本地视频」。
+
+## 参数映射
+
+| 画布 | tela |
+| --- | --- |
+| `size`（如 `1024x1024`） | `width` / `height` |
+| `ratio` + `resolution`（尺寸为自动时） | 按短边档位换算宽高 |
+| `seconds` | `frames`，取最接近的 17k+5（24fps：3 秒→73、5 秒→124） |
+| `mode=frames` | `first_frame` / `last_frame` |
+| `mode=reference` | `refs`：图片按 0.92mp 参考，视频作引导 |
+| `generateAudio` | `audio` 为 `generate` / `none`；带音频素材时 `forced` |
+| `count`（生图） | 脚本串行请求多次，最多 4 张 |
+| `quality`、`watermark`、`background` | tela 没有对应字段，忽略 |
+
+提示词不会被改写：参考图用 `<Picture 1>`、`<Picture 2>` 引用，引导视频用 `<Video 1>`，音频用 `<Audio 1>`。换脸这类 Ref2VA 场景按 tela 文档写完整的分段描述，短句容易被原样吐回。
+
+## 任务与限制
+
+- 视频是任务队列：提交后立即返回桥的任务 id，画布每 2.5 秒查询一次；刷新页面或重启本地服务后可以继续查询。
+- 同一个模型复用同一个 serve；换模型会停掉重启，权重重新加载几十秒。
+- 桥重启会把未完成的任务标为失败，避免画布一直轮询。
+- 单卡串行：同一时间只跑一个任务，后面的排队等待。
+- 画布的视频任务最多查询 120 次（约 5 分钟），12 GB 卡上 3 秒视频约 55–95 秒，只够短视频。
+- 生图是同步请求，单张约 15–20 秒，`count` 大于 1 时按顺序累加；产物同样落在 `files/`，脚本返回文件地址。
+- 参考素材以 data URL 传给桥，单次请求体上限 64 MB。
+
+## 桥的接口
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/v1/models` | OpenAI 兼容列表 |
+| `GET` | `/presets` | 渠道预设列表，可包含图片或视频用途 |
+| `GET` | `/health` | 当前模型、是否就绪、队列长度、是否托管 |
+| `POST` | `/jobs` | 提交任务（`model` 必填），返回 `{ id, model }` |
+| `GET` | `/jobs/:id` | `pending` / `completed`（带 `url`）/ `failed`（带 `message`） |
+| `GET` | `/files/:name` | 取回产物，带 CORS，画布直接下载 |
+| `POST` | `/render` | 同步渲染；请求带 `returnUrl: true` 时返回 `{ url }` 而不是字节 |
+
+任务记录写在 `--out` 目录的 `jobs/` 下，产物在 `files/`，参考素材在任务结束后清理。

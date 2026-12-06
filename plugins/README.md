@@ -10,6 +10,7 @@
 | [panorama](./panorama/) | 3D 全景图节点 |
 | [director-desk](./director-desk/GUIDE.md) | 三维摆位、机位取景、环绕镜头布局与分镜回传 |
 | [webdav-sync](./webdav-sync/GUIDE.md) | WebDAV 连接与工作区数据同步 |
+| [tela](./tela/GUIDE.md) | 本机 tela（MiniMax-H3）生图与视频，经 tela-bridge 接入画布 |
 
 开发单个工作台插件可运行其目录的 `pnpm dev`。在仓库根目录运行 `pnpm build:node-plugins` 可以一起构建多格式渲染器和全景两个节点插件。[手动打包工作流](../.github/workflows/publish-plugins.yml) 分别提供各个正式 npm 包和最小插件模板。
 

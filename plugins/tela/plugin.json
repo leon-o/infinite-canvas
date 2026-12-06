@@ -1,0 +1,6 @@
+{
+  "name": "Tela 本地引擎",
+  "description": "用本机 tela（MiniMax-H3）生成图片和视频；插件提供两个调用方式，经本地桥接接入画布。",
+  "version": "0.1.0",
+  "author": "Infinite Canvas"
+}
